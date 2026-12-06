@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIN 拼豆設計工作室 V2.0</title>
+<title>MIN 拼豆設計工作室 V2.1</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f3ff;color:#27233d;font-family:Arial,"Microsoft JhengHei",sans-serif}
@@ -28,8 +27,8 @@ button:hover{filter:brightness(.92)}
 .palette{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0;max-height:320px;overflow:auto;padding:5px}
 .swatch{height:37px;border:1px solid #bbb;border-radius:6px;padding:0;margin:0;font-size:11px;font-weight:bold}
 .selected{outline:3px solid #7c3aed;outline-offset:2px}
-.board{overflow:auto;text-align:center;padding:15px;background:#eeeaf5;border-radius:12px}
-canvas{display:block;margin:auto;background:white;touch-action:none}
+.board{position:relative;max-height:70vh;overflow:auto;text-align:center;padding:15px;background:#eeeaf5;border-radius:12px}
+canvas{display:block;margin:0;background:white;touch-action:none}
 .stats{display:flex;gap:12px;margin:15px 0}
 .stat{flex:1;background:#f5f3ff;padding:15px;border-radius:10px;text-align:center}
 .stat strong{display:block;font-size:26px;color:#7c3aed}
@@ -46,7 +45,7 @@ footer a{color:#6d28d9}
 <body>
 <header>
 <h1>MIN 拼豆設計工作室</h1>
-<p>BEAD DESIGN STUDIO · V2.0 · MARD 221</p>
+<p>BEAD DESIGN STUDIO · V2.1 · MARD 221</p>
 </header>
 
 <main>
@@ -59,11 +58,11 @@ footer a{color:#6d28d9}
 <div class="flex">
 <div>
 <label>橫向格數</label>
-<input id="w" type="number" min="5" max="100" value="20">
+<input id="w" type="number" min="1" max="1000" value="20">
 </div>
 <div>
 <label>直向格數</label>
-<input id="h" type="number" min="5" max="100" value="20">
+<input id="h" type="number" min="1" max="1000" value="20">
 </div>
 </div>
 
@@ -205,10 +204,11 @@ oninput="$('whiteValue').textContent=this.value">
 <small id="sizeInfo"></small>
 
 <label>畫板縮放</label>
-<input type="range" id="zoom" min="16" max="60" value="32" oninput="render()">
+<input type="range" id="zoom" min="1" max="60" value="32" oninput="render()">
 
+<small>大型畫板可用下方捲軸移動，放大至每格 16 像素以上即可查看色號。</small>
 <div class="board">
-<canvas id="canvas"></canvas>
+<div id="extent" style="position:relative"><canvas id="canvas" style="position:sticky;top:0;left:0"></canvas></div>
 </div>
 
 <div class="stats">
@@ -239,7 +239,7 @@ oninput="$('whiteValue').textContent=this.value">
 </main>
 
 <footer>
-MIN BEAD STUDIO V2.0<br>
+MIN BEAD STUDIO V2.1<br>
 MARD 色彩為螢幕參考值，請以實體色卡為準。<br>
 色卡參考：
 <a href="https://webfem.com/tools/pindou/mard-color-chart/zh-tw/" target="_blank" rel="noopener">MARD 色號表</a>
@@ -336,7 +336,7 @@ return {W,H,cells:[...cells]};
 
 function save(){
 history.push(snapshot());
-if(history.length>50)history.shift();
+if(history.length>(W*H>100000?5:50))history.shift();
 future=[];
 }
 
@@ -366,7 +366,7 @@ restore(future.pop());
 }
 
 function dimension(value,fallback){
-return Math.min(100,Math.max(5,Math.round(Number(value)||fallback)));
+return Math.min(1000,Math.max(1,Math.round(Number(value)||fallback)));
 }
 
 function applyPreset(){
@@ -593,26 +593,26 @@ return Object.entries(counts)
 .sort((a,b)=>b[1]-a[1]);
 }
 
+const board=canvas.closest('.board');
+let viewX=0,viewY=0;
+function drawViewport(){
+ const width=Math.min(W*S,Math.max(1,board.clientWidth-30));
+ const height=Math.min(H*S,Math.max(1,board.clientHeight-30));
+ canvas.width=width; canvas.height=height;
+ viewX=board.scrollLeft; viewY=board.scrollTop;
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+ for(let y=Math.floor(viewY/S);y<Math.min(H,Math.ceil((viewY+height)/S));y++){
+ for(let x=Math.floor(viewX/S);x<Math.min(W,Math.ceil((viewX+width)/S));x++){
+ drawCell(ctx,cells[y*W+x],x*S-viewX,y*S-viewY,S,$('showCodes').checked&&S>=16,$('showGrid').checked&&S>=5);
+ }}
+}
+board.addEventListener('scroll',drawViewport);
+window.addEventListener('resize',drawViewport);
 function render(){
-S=Number($('zoom').value);
-
-canvas.width=W*S;
-canvas.height=H*S;
-
-for(let y=0;y<H;y++){
-for(let x=0;x<W;x++){
-
-drawCell(
-ctx,
-cells[y*W+x],
-x*S,y*S,S,
-$('showCodes').checked,
-$('showGrid').checked
-);
-
-}
-}
-
+ S=Number($('zoom').value);
+ $('extent').style.width=W*S+'px';
+ $('extent').style.height=H*S+'px';
+ drawViewport();
 const counts=getCounts();
 
 $('total').textContent=cells.filter(Boolean).length;
@@ -653,8 +653,8 @@ function pointerPosition(e){
 const r=canvas.getBoundingClientRect();
 
 return [
-Math.floor((e.clientX-r.left)/r.width*W),
-Math.floor((e.clientY-r.top)/r.height*H)
+Math.floor((e.clientX-r.left+viewX)/S),
+Math.floor((e.clientY-r.top+viewY)/S)
 ];
 }
 
@@ -687,7 +687,7 @@ paintPoint(x,y);
 }
 
 lastPoint=[x,y];
-render();
+drawViewport();
 }
 
 canvas.addEventListener('pointerdown',e=>{
@@ -704,6 +704,7 @@ if(drawing)paint(e);
 });
 
 function stopDrawing(){
+if(drawing)render();
 drawing=false;
 lastPoint=null;
 }
@@ -752,6 +753,8 @@ const threshold=Number($('whiteLevel').value);
 
 const pixels=[];
 const frequency={};
+const cache=new Map();
+function cached(r,g,b,choices){const k=(r<<16)|(g<<8)|b;if(!cache.has(k))cache.set(k,nearest(r,g,b,choices));return cache.get(k);}
 
 for(let i=0;i<data.length;i+=4){
 
@@ -769,7 +772,7 @@ continue;
 
 pixels.push([r,g,b]);
 
-const code=nearest(r,g,b);
+const code=cached(r,g,b,allCodes);
 frequency[code]=(frequency[code]||0)+1;
 }
 
@@ -777,9 +780,10 @@ const choices=Object.keys(frequency)
 .sort((a,b)=>frequency[b]-frequency[a])
 .slice(0,Number($('limit').value));
 
+cache.clear();
 cells=pixels.map(p=>{
 return p&&choices.length
-?nearest(p[0],p[1],p[2],choices)
+?cached(p[0],p[1],p[2],choices)
 :null;
 });
 
@@ -876,7 +880,7 @@ const pad=frame?2:0;
 const nw=baseWidth*scale+pad*2;
 const nh=5*scale+pad*2;
 
-if(nw>100||nh>100){
+if(nw>1000||nh>1000){
 alert('文字太長，請減少文字或使用超簡易模式。');
 return;
 }
@@ -937,17 +941,18 @@ save();
 W=dimension($('w').value,20);
 H=dimension($('h').value,20);
 
+const q=Math.max(1,Math.min(8,Math.floor(2000/Math.max(W,H))));
 const temp=document.createElement('canvas');
-temp.width=W*8;
-temp.height=H*8;
+temp.width=W*q;
+temp.height=H*q;
 
 const t=temp.getContext('2d');
 
-let font=H*8*0.8;
+let font=H*q*0.8;
 
 t.font='bold '+font+'px sans-serif';
 
-while(t.measureText(word).width>W*8*0.9&&font>1){
+while(t.measureText(word).width>W*q*0.9&&font>1){
 font--;
 t.font='bold '+font+'px sans-serif';
 }
@@ -955,9 +960,9 @@ t.font='bold '+font+'px sans-serif';
 t.textAlign='center';
 t.textBaseline='middle';
 t.fillStyle=MARD[code];
-t.fillText(word,W*4,H*4);
+t.fillText(word,W*q/2,H*q/2);
 
-const data=t.getImageData(0,0,W*8,H*8).data;
+const data=t.getImageData(0,0,W*q,H*q).data;
 
 cells=Array(W*H).fill(null);
 
@@ -966,13 +971,13 @@ for(let x=0;x<W;x++){
 
 let sum=0;
 
-for(let a=0;a<8;a++){
-for(let b=0;b<8;b++){
-sum+=data[((y*8+a)*W*8+x*8+b)*4+3];
+for(let a=0;a<q;a++){
+for(let b=0;b<q;b++){
+sum+=data[((y*q+a)*W*q+x*q+b)*4+3];
 }
 }
 
-if(sum/(64*255)>0.35){
+if(sum/(q*q*255)>0.35){
 cells[y*W+x]=code;
 }
 
@@ -981,7 +986,7 @@ cells[y*W+x]=code;
 
 if($('autoCrop').checked)crop();
 
-if($('textFrame').checked&&W<=96&&H<=96){
+if($('textFrame').checked&&W<=996&&H<=996){
 const nw=W+4,nh=H+4;
 const next=Array(nw*nh).fill(null);
 
@@ -1011,24 +1016,36 @@ render();
 /* 下載 PNG */
 
 function download(showCode=true){
+let startX=0,startY=0,exportW=W,exportH=H;
+if(W>80||H>80){
+ const cols=Math.ceil(W/80), rows=Math.ceil(H/80);
+ const answer=prompt(`大型圖案分區下載，每區最多80×80格。請輸入區塊編號（橫向1-${cols}，直向1-${rows}），例如 1,1`,`${Math.floor(viewX/S/80)+1},${Math.floor(viewY/S/80)+1}`);
+ if(answer===null)return;
+ const [x,y]=answer.split(/[,，]/).map(Number);
+ if(!Number.isInteger(x)||!Number.isInteger(y)||x<1||x>cols||y<1||y>rows){alert('區塊編號錯誤');return;}
+ startX=(x-1)*80;startY=(y-1)*80;exportW=Math.min(80,W-startX);exportH=Math.min(80,H-startY);
+}
+
 
 const out=document.createElement('canvas');
 const unit=42;
 const pad=40;
 
-const counts=getCounts();
+const tally={};
+for(let y=0;y<exportH;y++)for(let x=0;x<exportW;x++){const code=cells[(startY+y)*W+startX+x];if(code)tally[code]=(tally[code]||0)+1;}
+const counts=Object.entries(tally);
 const columns=4;
 const rows=Math.ceil(counts.length/columns);
 
-out.width=Math.max(W*unit+pad*2,640);
-out.height=H*unit+pad*2+100+rows*34;
+out.width=Math.max(exportW*unit+pad*2,640);
+out.height=exportH*unit+pad*2+100+rows*34;
 
 const c=out.getContext('2d');
 
 c.fillStyle='#ffffff';
 c.fillRect(0,0,out.width,out.height);
 
-const left=Math.floor((out.width-W*unit)/2);
+const left=Math.floor((out.width-exportW*unit)/2);
 const top=70;
 
 c.fillStyle='#333333';
@@ -1039,20 +1056,20 @@ c.fillText('MIN BEAD STUDIO - MARD',out.width/2,26);
 c.font='13px Arial';
 c.textBaseline='middle';
 
-for(let x=0;x<W;x++){
+for(let x=0;x<exportW;x++){
 c.fillStyle='#333333';
-c.fillText(x+1,left+x*unit+unit/2,top-15);
+c.fillText(startX+x+1,left+x*unit+unit/2,top-15);
 }
 
-for(let y=0;y<H;y++){
+for(let y=0;y<exportH;y++){
 
 c.fillStyle='#333333';
-c.fillText(y+1,left-15,top+y*unit+unit/2);
+c.fillText(startY+y+1,left-15,top+y*unit+unit/2);
 
-for(let x=0;x<W;x++){
+for(let x=0;x<exportW;x++){
 
 drawCell(
-c,cells[y*W+x],
+c,cells[(startY+y)*W+startX+x],
 left+x*unit,
 top+y*unit,
 unit,
@@ -1063,14 +1080,14 @@ true
 }
 }
 
-const legendY=top+H*unit+30;
+const legendY=top+exportH*unit+30;
 
 c.fillStyle='#333333';
 c.font='bold 16px Arial';
 c.textAlign='left';
 
 c.fillText(
-W+' x '+H+' | '+cells.filter(Boolean).length+' beads | '+counts.length+' colors',
+exportW+' x '+exportH+' | '+counts.reduce((sum,p)=>sum+p[1],0)+' beads | '+counts.length+' colors',
 20,legendY
 );
 
@@ -1097,7 +1114,7 @@ c.fillText(code+' : '+n,x+32,y+12);
 });
 
 const a=document.createElement('a');
-a.download='MIN-MARD-'+W+'x'+H+'.png';
+a.download='MIN-MARD-'+W+'x'+H+'-'+(startX+1)+'-'+(startY+1)+'.png';
 a.href=out.toDataURL('image/png');
 a.click();
 }
@@ -1160,7 +1177,7 @@ if(
 !Number.isInteger(data.W)||
 !Number.isInteger(data.H)||
 data.W<1||data.H<1||
-data.W>100||data.H>100||
+data.W>1000||data.H>1000||
 !Array.isArray(data.cells)||
 data.cells.length!==data.W*data.H||
 !data.cells.every(code=>code===null||Object.hasOwn(MARD,code))
