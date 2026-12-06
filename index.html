@@ -1,0 +1,363 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIN 拼豆設計工作室</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f3ff;color:#27233d;font-family:Arial,"Microsoft JhengHei",sans-serif}
+header{background:linear-gradient(120deg,#6d28d9,#9333ea);color:white;padding:25px;text-align:center}
+header h1{margin:0 0 8px}
+header p{margin:0;font-size:14px}
+main{max-width:1250px;margin:20px auto;padding:12px;display:grid;grid-template-columns:310px 1fr;gap:20px}
+.panel{background:white;border-radius:16px;padding:20px;box-shadow:0 4px 18px #00000009;margin-bottom:15px}
+h3{margin:0 0 15px}
+label{display:block;font-size:14px;margin:12px 0 5px}
+input,select,button{font:inherit}
+input[type=number],input[type=text],select{width:100%;padding:10px;border:1px solid #ddd;border-radius:8px}
+input[type=file]{width:100%}
+button{border:0;border-radius:8px;padding:11px;background:#7c3aed;color:white;cursor:pointer;margin:5px 0}
+button:hover{filter:brightness(.9)}
+.full{width:100%}
+.secondary{background:#ede9fe;color:#5b21b6}
+.danger{background:#fee2e2;color:#b91c1c}
+.flex{display:flex;gap:10px}
+.flex>div{flex:1}
+.palette{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.swatch{width:29px;height:29px;border:1px solid #bbb;border-radius:6px;padding:0;margin:0}
+.selected{outline:3px solid #7c3aed;outline-offset:2px}
+.board{overflow:auto;text-align:center;padding:15px;background:#eeeaf5;border-radius:12px}
+canvas{max-width:100%;height:auto;background:white;touch-action:none;image-rendering:pixelated}
+.stats{display:flex;gap:12px;margin:15px 0}
+.stat{flex:1;background:#f5f3ff;padding:15px;border-radius:10px;text-align:center}
+.stat strong{display:block;font-size:26px;color:#7c3aed}
+.count{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid #eee}
+.dot{width:22px;height:22px;border:1px solid #bbb;border-radius:5px}
+small{color:#777}
+@media(max-width:750px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>MIN 拼豆設計工作室</h1>
+<p>BEAD DESIGN STUDIO · V1.0</p>
+</header>
+<main>
+<aside>
+<div class="panel">
+<h3>01｜畫板設定</h3>
+<div class="flex">
+<div><label>橫向格數</label><input id="w" type="number" min="5" max="100" value="20"></div>
+<div><label>直向格數</label><input id="h" type="number" min="5" max="100" value="20"></div>
+</div>
+<button class="full" onclick="resizeBoard()">建立畫板</button>
+<small>重新建立畫板會清除目前作品。</small>
+<label>最多使用顏色</label>
+<select id="limit">
+<option value="3">3 色</option>
+<option value="5" selected>5 色</option>
+<option value="8">8 色</option>
+<option value="12">12 色</option>
+<option value="24">24 色</option>
+</select>
+</div>
+
+<div class="panel">
+<h3>02｜圖片轉拼豆</h3>
+<input type="file" id="upload" accept="image/*">
+<button class="full" onclick="convertImage()">生成拼豆圖</button>
+<small>建議使用背景透明的 Logo 或簡單圖案。</small>
+</div>
+
+<div class="panel">
+<h3>03｜文字轉拼豆</h3>
+<input id="word" type="text" placeholder="例如 BTS、ADP、TXT">
+<label>文字顏色</label>
+<input type="color" id="wordColor" value="#9333ea">
+<button class="full" onclick="makeText()">生成文字拼豆</button>
+</div>
+
+<div class="panel">
+<h3>04｜手動編輯</h3>
+<div id="palette" class="palette"></div>
+<label>自訂顏色</label>
+<input type="color" id="custom" value="#9333ea">
+<button class="secondary" onclick="pick(document.getElementById('custom').value)">使用自訂色</button>
+<button class="secondary" onclick="pick(null)">橡皮擦</button>
+<label><input type="checkbox" id="mirror"> 左右對稱繪製</label>
+<button class="secondary" onclick="undo()">復原上一步</button>
+<button class="danger" onclick="clearBoard()">清空畫板</button>
+</div>
+</aside>
+
+<section>
+<div class="panel">
+<h3>拼豆設計畫板</h3>
+<small id="sizeInfo"></small>
+<div class="board">
+<canvas id="canvas"></canvas>
+</div>
+<div class="stats">
+<div class="stat"><strong id="total">0</strong>拼豆總顆數</div>
+<div class="stat"><strong id="colors">0</strong>使用顏色</div>
+</div>
+<button class="full" onclick="download()">下載拼豆圖 PNG</button>
+</div>
+<div class="panel">
+<h3>拼豆材料清單</h3>
+<div id="counts"></div>
+</div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const canvas=$('canvas');
+const ctx=canvas.getContext('2d');
+const palette=[
+'#ffffff','#111111','#9ca3af','#d1d5db',
+'#ef4444','#991b1b','#f97316','#facc15',
+'#fef08a','#22c55e','#166534','#86efac',
+'#06b6d4','#38bdf8','#2563eb','#1e3a8a',
+'#9333ea','#c084fc','#ec4899','#f9a8d4',
+'#a16207','#78350f','#f5d0a9','#fef3c7'
+];
+let W=20,H=20,S=24;
+let cells=Array(W*H).fill(null);
+let current='#9333ea';
+let history=[];
+let drawing=false;
+
+function pick(color){
+ current=color;
+ document.querySelectorAll('.swatch').forEach(b=>{
+ b.classList.toggle('selected',b.dataset.color===color);
+ });
+}
+
+palette.forEach(color=>{
+ const b=document.createElement('button');
+ b.className='swatch';
+ b.style.background=color;
+ b.dataset.color=color;
+ b.title=color;
+ b.onclick=()=>pick(color);
+ $('palette').appendChild(b);
+});
+pick(current);
+
+function save(){
+ history.push({W,H,cells:[...cells]});
+ if(history.length>50)history.shift();
+}
+
+function undo(){
+ const last=history.pop();
+ if(!last)return;
+ W=last.W;H=last.H;cells=last.cells;
+ $('w').value=W;$('h').value=H;
+ render();
+}
+
+function resizeBoard(){
+ if(cells.some(Boolean)&&!confirm('重新建立畫板？目前圖案將被清除。'))return;
+ save();
+ W=Math.min(100,Math.max(5,Math.round(Number($('w').value)||20)));
+ H=Math.min(100,Math.max(5,Math.round(Number($('h').value)||20)));
+ $('w').value=W;$('h').value=H;
+ cells=Array(W*H).fill(null);
+ render();
+}
+
+function render(){
+ S=Math.max(8,Math.min(28,Math.floor(700/Math.max(W,H))));
+ canvas.width=W*S;
+ canvas.height=H*S;
+ ctx.fillStyle='#ffffff';
+ ctx.fillRect(0,0,canvas.width,canvas.height);
+ const counts={};
+ let total=0;
+ for(let y=0;y<H;y++){
+ for(let x=0;x<W;x++){
+ const c=cells[y*W+x];
+ if(c){
+ ctx.fillStyle=c;
+ ctx.fillRect(x*S,y*S,S,S);
+ counts[c]=(counts[c]||0)+1;
+ total++;
+ }
+ ctx.strokeStyle='#b5b5b5';
+ ctx.lineWidth=0.6;
+ ctx.strokeRect(x*S,y*S,S,S);
+ }}
+ $('total').textContent=total;
+ $('colors').textContent=Object.keys(counts).length;
+ $('sizeInfo').textContent=W+' × '+H+' 格｜一格一顆拼豆';
+ $('counts').replaceChildren();
+ Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([c,n])=>{
+ const row=document.createElement('div');
+ row.className='count';
+ const dot=document.createElement('span');
+ dot.className='dot';
+ dot.style.background=c;
+ const text=document.createElement('span');
+ text.textContent=c+'　'+n+' 顆';
+ row.append(dot,text);
+ $('counts').appendChild(row);
+ });
+}
+
+function paint(e){
+ const r=canvas.getBoundingClientRect();
+ const x=Math.floor((e.clientX-r.left)/r.width*W);
+ const y=Math.floor((e.clientY-r.top)/r.height*H);
+ if(x<0||x>=W||y<0||y>=H)return;
+ cells[y*W+x]=current;
+ if($('mirror').checked)cells[y*W+W-1-x]=current;
+ render();
+}
+
+canvas.addEventListener('pointerdown',e=>{
+ e.preventDefault();
+ save();
+ drawing=true;
+ canvas.setPointerCapture(e.pointerId);
+ paint(e);
+});
+canvas.addEventListener('pointermove',e=>{
+ if(drawing)paint(e);
+});
+canvas.addEventListener('pointerup',()=>drawing=false);
+canvas.addEventListener('pointercancel',()=>drawing=false);
+
+function clearBoard(){
+ if(!confirm('確定清空畫板？'))return;
+ save();
+ cells.fill(null);
+ render();
+}
+
+function rgb(hex){
+ return [parseInt(hex.slice(1,3),16),
+ parseInt(hex.slice(3,5),16),
+ parseInt(hex.slice(5,7),16)];
+}
+
+function nearest(r,g,b,choices){
+ let best=choices[0],distance=Infinity;
+ for(const c of choices){
+ const p=rgb(c);
+ const d=(r-p[0])**2+(g-p[1])**2+(b-p[2])**2;
+ if(d<distance){distance=d;best=c;}
+ }
+ return best;
+}
+
+function convertImage(){
+ const file=$('upload').files[0];
+ if(!file){alert('請先上傳圖片');return;}
+ const url=URL.createObjectURL(file);
+ const img=new Image();
+ img.onload=()=>{
+ save();
+ const temp=document.createElement('canvas');
+ temp.width=W;temp.height=H;
+ const t=temp.getContext('2d');
+ const scale=Math.min(W/img.width,H/img.height);
+ const dw=img.width*scale,dh=img.height*scale;
+ t.drawImage(img,(W-dw)/2,(H-dh)/2,dw,dh);
+ const data=t.getImageData(0,0,W,H).data;
+ const frequency={};
+ for(let i=0;i<data.length;i+=4){
+ if(data[i+3]<128)continue;
+ const c=nearest(data[i],data[i+1],data[i+2],palette);
+ frequency[c]=(frequency[c]||0)+1;
+ }
+ const choices=Object.keys(frequency)
+ .sort((a,b)=>frequency[b]-frequency[a])
+ .slice(0,Number($('limit').value));
+ cells=Array(W*H).fill(null);
+ for(let i=0;i<data.length;i+=4){
+ if(data[i+3]>=128&&choices.length)
+ cells[i/4]=nearest(data[i],data[i+1],data[i+2],choices);
+ }
+ URL.revokeObjectURL(url);
+ render();
+ };
+ img.onerror=()=>{
+ URL.revokeObjectURL(url);
+ alert('無法讀取這張圖片');
+ };
+ img.src=url;
+}
+
+function makeText(){
+ const word=$('word').value.trim();
+ if(!word){alert('請輸入文字');return;}
+ save();
+ const temp=document.createElement('canvas');
+ temp.width=W*8;temp.height=H*8;
+ const t=temp.getContext('2d');
+ let font=H*8*0.85;
+ t.font='bold '+font+'px Arial';
+ while(t.measureText(word).width>W*8*0.9&&font>1){
+ font--;
+ t.font='bold '+font+'px Arial';
+ }
+ t.textAlign='center';
+ t.textBaseline='middle';
+ t.fillStyle=$('wordColor').value;
+ t.fillText(word,W*4,H*4);
+ const data=t.getImageData(0,0,W*8,H*8).data;
+ cells=Array(W*H).fill(null);
+ for(let y=0;y<H;y++){
+ for(let x=0;x<W;x++){
+ let sum=0;
+ for(let a=0;a<8;a++){
+ for(let b=0;b<8;b++){
+ sum+=data[((y*8+a)*W*8+x*8+b)*4+3];
+ }}
+ if(sum/(64*255)>0.35)
+ cells[y*W+x]=$('wordColor').value;
+ }}
+ render();
+}
+
+function download(){
+ const out=document.createElement('canvas');
+ const unit=32,pad=32;
+ out.width=W*unit+pad*2;
+ out.height=H*unit+pad*2+40;
+ const c=out.getContext('2d');
+ c.fillStyle='white';
+ c.fillRect(0,0,out.width,out.height);
+ c.font='14px Arial';
+ c.textAlign='center';
+ c.textBaseline='middle';
+ for(let x=0;x<W;x++){
+ c.fillStyle='#333';
+ c.fillText(x+1,pad+x*unit+unit/2,pad/2);
+ }
+ for(let y=0;y<H;y++){
+ c.fillStyle='#333';
+ c.fillText(y+1,pad/2,pad+y*unit+unit/2);
+ for(let x=0;x<W;x++){
+ c.fillStyle=cells[y*W+x]||'#ffffff';
+ c.fillRect(pad+x*unit,pad+y*unit,unit,unit);
+ c.strokeStyle='#aaaaaa';
+ c.strokeRect(pad+x*unit,pad+y*unit,unit,unit);
+ }}
+ c.fillStyle='#333';
+ c.font='16px Arial';
+ c.fillText('MIN BEAD STUDIO | '+W+' x '+H+' | '+cells.filter(Boolean).length+' beads',out.width/2,out.height-24);
+ const a=document.createElement('a');
+ a.download='MIN-bead-pattern.png';
+ a.href=out.toDataURL('image/png');
+ a.click();
+}
+render();
+</script>
+</body>
+</html>
