@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIN 拼豆設計工作室 V2.5</title>
+<title>MIN 拼豆設計工作室 V2.6</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f3ff;color:#27233d;font-family:Arial,"Microsoft JhengHei",sans-serif}
@@ -52,7 +52,7 @@ button{min-height:44px} .stats{gap:6px}
 }
 .board{overscroll-behavior:contain;overflow:scroll;scrollbar-width:auto;min-width:0}
 #canvas{image-rendering:pixelated;max-width:none;max-height:none}
-.board.expanded{position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;border-radius:0}
+.board.expanded{touch-action:none;position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;border-radius:0}
 #exitExpanded{display:none;position:fixed;top:8px;right:18px;z-index:1001;box-shadow:0 2px 8px #555}
 body.boardExpanded{overflow:hidden}
 body.boardExpanded #exitExpanded{display:block}
@@ -61,7 +61,7 @@ body.boardExpanded #exitExpanded{display:block}
 <body>
 <header>
 <h1>MIN 拼豆設計工作室</h1>
-<p>BEAD DESIGN STUDIO · V2.5 · MARD 221</p>
+<p>BEAD DESIGN STUDIO · V2.6 · MARD 221</p>
 </header>
 
 <main>
@@ -221,7 +221,7 @@ oninput="$('whiteValue').textContent=this.value">
 
 <label>畫板縮放</label>
 <label id="touchModeLabel"><input type="checkbox" id="touchScroll"> 滑動畫板模式（單指移動，不繪畫）</label>
-<small>雙指張開放大、捏合縮小，雙指拖曳移動畫板。</small><input type="range" id="zoom" min="1" max="60" step="1" value="32" oninput="render()">
+<small>雙指張開放大、捏合縮小；雙指同方向拖曳可上下左右移動，全螢幕也適用。</small><input type="range" id="zoom" min="1" max="60" step="1" value="32" oninput="render()">
 
 <small>大型畫板可上下左右捲動至最邊緣；放大至每格 16 像素以上即可查看色號。</small>
 <button class="secondary" onclick="expandBoard(true)">全螢幕畫布</button>
@@ -259,7 +259,7 @@ oninput="$('whiteValue').textContent=this.value">
 </main>
 
 <footer>
-MIN BEAD STUDIO V2.5<br>
+MIN BEAD STUDIO V2.6<br>
 MARD 色彩為螢幕參考值，請以實體色卡為準。<br>
 色卡參考：
 <a href="https://webfem.com/tools/pindou/mard-color-chart/zh-tw/" target="_blank" rel="noopener">MARD 色號表</a>
@@ -762,7 +762,24 @@ canvas.addEventListener('pointerdown',e=>{
 canvas.addEventListener('pointermove',e=>{
  if(!pointers.has(e.pointerId))return;
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(pointers.size>=2&&gesture){const p=pair();if(Math.abs(p.d-gesture.d)>4)gesture.zooming=true;moveView(p.x,p.y,gesture.scale*p.d/gesture.d,gesture.point,!!gesture.zooming);return;}
+ if(pointers.size>=2&&gesture){
+ const p=pair();
+ if(Math.abs(p.d-gesture.d)>4)gesture.zooming=true;
+ const oldS=S, oldX=board.scrollLeft, oldY=board.scrollTop;
+ const nextS=gesture.zooming?Math.max(1,Math.min(60,Math.round(gesture.scale*p.d/gesture.d))):S;
+ const prev=gesture.last||gesture;
+ const dx=p.x-prev.x,dy=p.y-prev.y;
+ if(nextS!==oldS){
+  const cx=(oldX+Math.min(W*oldS,board.clientWidth)/2)/oldS;
+  const cy=(oldY+Math.min(H*oldS,board.clientHeight)/2)/oldS;
+  S=nextS;$('zoom').value=S;layoutBoard(false);
+  board.scrollLeft=cx*S-Math.min(W*S,board.clientWidth)/2-dx;
+  board.scrollTop=cy*S-Math.min(H*S,board.clientHeight)/2-dy;
+ }else{
+  board.scrollLeft=oldX-dx;board.scrollTop=oldY-dy;
+ }
+ gesture.last=p;drawViewport();return;
+ }
  if(blocked)return;
  if(gesture){moveView(e.clientX,e.clientY,gesture.scale,gesture.point);return;}
  if(drawing)paint(e);
