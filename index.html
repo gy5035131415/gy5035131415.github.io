@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIN 拼豆設計工作室 V2.8</title>
+<title>MIN 拼豆設計工作室 V2.9</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f3ff;color:#27233d;font-family:Arial,"Microsoft JhengHei",sans-serif}
@@ -63,12 +63,16 @@ body.boardExpanded #expandedTools{display:flex;position:fixed;top:0;left:0;right
 #expandedTools button{margin:0;padding:8px}
 .board.expanded{top:var(--tools-height,60px);bottom:0;height:auto}
 
+#expandedSizePanel{flex-basis:100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#expandedSizePanel[hidden]{display:none}
+#expandedSizePanel input[type=number]{width:76px;margin:0}
+#expandedSizePanel input[type=range]{width:120px;margin:0}
 </style>
 </head>
 <body>
 <header>
 <h1>MIN 拼豆設計工作室</h1>
-<p>BEAD DESIGN STUDIO · V2.8 · MARD 221</p>
+<p>BEAD DESIGN STUDIO · V2.9 · MARD 221</p>
 </header>
 
 <main>
@@ -236,7 +240,14 @@ oninput="$('whiteValue').textContent=this.value">
 <label><input type="checkbox" id="expandedScroll" onchange="$('touchScroll').checked=this.checked">滑動畫板模式</label>
 <select id="expandedColor" aria-label="MARD 拼豆色號" onchange="pick(this.value||null)"></select>
 <button class="secondary" onclick="pick(null)">橡皮擦</button>
+<button class="secondary" onclick="$('expandedSizePanel').hidden=!$('expandedSizePanel').hidden">調整畫布大小</button>
 <button id="exitExpanded" onclick="expandBoard(false)">退出全螢幕</button>
+<div id="expandedSizePanel" hidden>
+<label>橫向 <input id="expandedW" type="number" min="1" max="1000" inputmode="numeric"></label>
+<label>直向 <input id="expandedH" type="number" min="1" max="1000" inputmode="numeric"></label>
+<button onclick="resizePreserve()">套用格數</button>
+<label>縮放 <input id="expandedZoom" type="range" min="1" max="60" step="1" oninput="$('zoom').value=this.value;render()"></label>
+</div>
 </div>
 <div class="board">
 <div id="extent" style="position:relative"><canvas id="canvas" style="position:sticky;top:0;left:0"></canvas></div>
@@ -271,7 +282,7 @@ oninput="$('whiteValue').textContent=this.value">
 </main>
 
 <footer>
-MIN BEAD STUDIO V2.8<br>
+MIN BEAD STUDIO V2.9<br>
 MARD 色彩為螢幕參考值，請以實體色卡為準。<br>
 色卡參考：
 <a href="https://webfem.com/tools/pindou/mard-color-chart/zh-tw/" target="_blank" rel="noopener">MARD 色號表</a>
@@ -384,6 +395,7 @@ render();
 function syncSize(){
 $('w').value=W;
 $('h').value=H;
+$('expandedW').value=W; $('expandedH').value=H;
 }
 
 function undo(){
@@ -430,6 +442,16 @@ syncSize();
 render();
 }
 
+function resizePreserve(){
+ const nw=dimension($('expandedW').value,W),nh=dimension($('expandedH').value,H);
+ if(nw===W&&nh===H){syncSize();return;}
+ const next=Array(nw*nh).fill(null);let lost=false;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+ const c=cells[y*W+x];if(x<nw&&y<nh)next[y*nw+x]=c;else if(c)lost=true;
+ }
+ if(lost&&!confirm('縮小畫布會裁掉右側或下方部分拼豆，確定嗎？')){syncSize();return;}
+ save();W=nw;H=nh;cells=next;syncSize();render();
+}
 function clearBoard(){
 if(!confirm('確定清空畫板？'))return;
 save();
@@ -668,13 +690,14 @@ new ResizeObserver(()=>{if(board.classList.contains('expanded')){sizeExpandedToo
 function expandBoard(on){
  board.classList.toggle('expanded',on);document.body.classList.toggle('boardExpanded',on);
  $('expandedScroll').checked=$('touchScroll').checked;
+ $('expandedSizePanel').hidden=true; syncSize(); $('expandedZoom').value=$('zoom').value;
  sizeExpandedTools();
  layoutBoard(true);drawViewport();
 }
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&board.classList.contains('expanded'))expandBoard(false);});
 window.addEventListener('resize',()=>{layoutBoard(true);drawViewport();});
 function render(){
- S=Number($('zoom').value);
+ S=Number($('zoom').value); $('expandedZoom').value=S;
  layoutBoard(layoutW!==W||layoutH!==H||layoutS!==S);
  drawViewport();
 const counts=getCounts();
@@ -759,7 +782,7 @@ let gesture=null, blocked=false, strokeBefore=null, historyBefore=null, futureBe
 function pair(){const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};}
 function anchor(x,y){const r=canvas.getBoundingClientRect();return {x:(x-r.left+viewX)/S,y:(y-r.top+viewY)/S};}
 function moveView(x,y,scale,point,center=false){
- S=Math.max(1,Math.min(60,Math.round(scale))); $('zoom').value=S; S=Number($('zoom').value);
+ S=Math.max(1,Math.min(60,Math.round(scale))); $('zoom').value=S;$('expandedZoom').value=S; S=Number($('zoom').value);
  layoutBoard(center);
  if(!center){
  const r=board.getBoundingClientRect();
@@ -795,7 +818,7 @@ canvas.addEventListener('pointermove',e=>{
  if(nextS!==oldS){
   const cx=(oldX+Math.min(W*oldS,board.clientWidth)/2)/oldS;
   const cy=(oldY+Math.min(H*oldS,board.clientHeight)/2)/oldS;
-  S=nextS;$('zoom').value=S;layoutBoard(false);
+  S=nextS;$('zoom').value=S;$('expandedZoom').value=S;layoutBoard(false);
   board.scrollLeft=cx*S-Math.min(W*S,board.clientWidth)/2-dx;
   board.scrollTop=cy*S-Math.min(H*S,board.clientHeight)/2-dy;
  }else{
