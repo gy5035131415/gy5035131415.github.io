@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIN 拼豆設計工作室 V2.3</title>
+<title>MIN 拼豆設計工作室 V2.5</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f3ff;color:#27233d;font-family:Arial,"Microsoft JhengHei",sans-serif}
@@ -27,7 +27,7 @@ button:hover{filter:brightness(.92)}
 .palette{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0;max-height:320px;overflow:auto;padding:5px}
 .swatch{height:37px;border:1px solid #bbb;border-radius:6px;padding:0;margin:0;font-size:11px;font-weight:bold}
 .selected{outline:3px solid #7c3aed;outline-offset:2px}
-.board{position:relative;max-height:70vh;overflow:auto;text-align:center;padding:15px;background:#eeeaf5;border-radius:12px}
+.board{position:relative;height:70vh;overflow:auto;text-align:center;padding:0;background:#eeeaf5;border-radius:12px}
 canvas{display:block;margin:0;background:white;touch-action:none}
 .stats{display:flex;gap:12px;margin:15px 0}
 .stat{flex:1;background:#f5f3ff;padding:15px;border-radius:10px;text-align:center}
@@ -44,18 +44,24 @@ main{display:flex;flex-direction:column;gap:0;padding:8px;margin:8px auto}
 main>section{order:-1;min-width:0}
 .panel{padding:12px;margin-bottom:10px}
 header{padding:15px} header h1{font-size:23px}
-.board{max-height:48vh;padding:15px}
+.board{height:48vh;padding:0}
 #mobileColorSlot .panel{box-shadow:none;border:1px solid #ddd;margin:12px 0;padding:10px}
 .palette{grid-template-columns:repeat(6,minmax(0,1fr));max-height:160px}
 .swatch{height:42px} input[type=range]{width:100%}
 button{min-height:44px} .stats{gap:6px}
 }
+.board{overscroll-behavior:contain;overflow:scroll;scrollbar-width:auto;min-width:0}
+#canvas{image-rendering:pixelated;max-width:none;max-height:none}
+.board.expanded{position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;border-radius:0}
+#exitExpanded{display:none;position:fixed;top:8px;right:18px;z-index:1001;box-shadow:0 2px 8px #555}
+body.boardExpanded{overflow:hidden}
+body.boardExpanded #exitExpanded{display:block}
 </style>
 </head>
 <body>
 <header>
 <h1>MIN 拼豆設計工作室</h1>
-<p>BEAD DESIGN STUDIO · V2.3 · MARD 221</p>
+<p>BEAD DESIGN STUDIO · V2.5 · MARD 221</p>
 </header>
 
 <main>
@@ -217,7 +223,9 @@ oninput="$('whiteValue').textContent=this.value">
 <label id="touchModeLabel"><input type="checkbox" id="touchScroll"> 滑動畫板模式（單指移動，不繪畫）</label>
 <small>雙指張開放大、捏合縮小，雙指拖曳移動畫板。</small><input type="range" id="zoom" min="1" max="60" step="1" value="32" oninput="render()">
 
-<small>大型畫板可用下方捲軸移動，放大至每格 16 像素以上即可查看色號。</small>
+<small>大型畫板可上下左右捲動至最邊緣；放大至每格 16 像素以上即可查看色號。</small>
+<button class="secondary" onclick="expandBoard(true)">全螢幕畫布</button>
+<button id="exitExpanded" onclick="expandBoard(false)">退出全螢幕</button>
 <div class="board">
 <div id="extent" style="position:relative"><canvas id="canvas" style="position:sticky;top:0;left:0"></canvas></div>
 </div>
@@ -251,7 +259,7 @@ oninput="$('whiteValue').textContent=this.value">
 </main>
 
 <footer>
-MIN BEAD STUDIO V2.3<br>
+MIN BEAD STUDIO V2.5<br>
 MARD 色彩為螢幕參考值，請以實體色卡為準。<br>
 色卡參考：
 <a href="https://webfem.com/tools/pindou/mard-color-chart/zh-tw/" target="_blank" rel="noopener">MARD 色號表</a>
@@ -607,10 +615,26 @@ return Object.entries(counts)
 
 const board=canvas.closest('.board');
 let viewX=0,viewY=0;
+let layoutW=0,layoutH=0,layoutS=0;
+function layoutBoard(center=false){
+ const ext=$('extent');
+ ext.style.width=W*S+'px'; ext.style.height=H*S+'px';
+ ext.style.marginLeft=Math.max(0,(board.clientWidth-W*S)/2)+'px'; ext.style.marginRight='0px';
+ ext.style.marginTop='0px';
+ ext.style.marginTop=Math.max(0,(board.clientHeight-H*S)/2)+'px';
+ if(center){board.scrollLeft=Math.max(0,(W*S-board.clientWidth)/2);board.scrollTop=Math.max(0,(H*S-board.clientHeight)/2);}
+ layoutW=W;layoutH=H;layoutS=S;
+}
 function drawViewport(){
- const width=Math.min(W*S,Math.max(1,board.clientWidth-30));
- const height=Math.min(H*S,Math.max(1,board.clientHeight-30));
- canvas.width=width; canvas.height=height;
+ const width=Math.min(W*S,Math.max(1,board.clientWidth));
+ const height=Math.min(H*S,Math.max(1,board.clientHeight));
+ const dpr=Math.max(1,window.devicePixelRatio||1);
+ const bw=Math.max(1,Math.round(width*dpr)),bh=Math.max(1,Math.round(height*dpr));
+ canvas.style.width=width+'px';canvas.style.height=height+'px';
+ if(canvas.width!==bw)canvas.width=bw;
+ if(canvas.height!==bh)canvas.height=bh;
+ ctx.setTransform(bw/width,0,0,bh/height,0,0);
+ ctx.imageSmoothingEnabled=false;
  viewX=board.scrollLeft; viewY=board.scrollTop;
  ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
  for(let y=Math.floor(viewY/S);y<Math.min(H,Math.ceil((viewY+height)/S));y++){
@@ -618,12 +642,17 @@ function drawViewport(){
  drawCell(ctx,cells[y*W+x],x*S-viewX,y*S-viewY,S,$('showCodes').checked&&S>=16,$('showGrid').checked&&S>=5);
  }}
 }
-board.addEventListener('scroll',drawViewport);
-window.addEventListener('resize',drawViewport);
+let scrollFrame=0;
+board.addEventListener('scroll',()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;drawViewport();});});
+function expandBoard(on){
+ board.classList.toggle('expanded',on);document.body.classList.toggle('boardExpanded',on);
+ layoutBoard(true);drawViewport();
+}
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&board.classList.contains('expanded'))expandBoard(false);});
+window.addEventListener('resize',()=>{layoutBoard(true);drawViewport();});
 function render(){
  S=Number($('zoom').value);
- $('extent').style.width=W*S+'px';
- $('extent').style.height=H*S+'px';
+ layoutBoard(layoutW!==W||layoutH!==H||layoutS!==S);
  drawViewport();
 const counts=getCounts();
 
@@ -706,12 +735,14 @@ const pointers=new Map();
 let gesture=null, blocked=false, strokeBefore=null, historyBefore=null, futureBefore=null;
 function pair(){const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};}
 function anchor(x,y){const r=canvas.getBoundingClientRect();return {x:(x-r.left+viewX)/S,y:(y-r.top+viewY)/S};}
-function moveView(x,y,scale,point){
+function moveView(x,y,scale,point,center=false){
  S=Math.max(1,Math.min(60,Math.round(scale))); $('zoom').value=S; S=Number($('zoom').value);
- $('extent').style.width=W*S+'px'; $('extent').style.height=H*S+'px';
+ layoutBoard(center);
+ if(!center){
  const r=board.getBoundingClientRect();
- board.scrollLeft=point.x*S-(x-r.left-15-board.clientLeft);
- board.scrollTop=point.y*S-(y-r.top-15-board.clientTop);
+ board.scrollLeft=point.x*S-(x-r.left-board.clientLeft);
+ board.scrollTop=point.y*S-(y-r.top-board.clientTop);
+ }
  drawViewport();
 }
 canvas.addEventListener('pointerdown',e=>{
@@ -731,7 +762,7 @@ canvas.addEventListener('pointerdown',e=>{
 canvas.addEventListener('pointermove',e=>{
  if(!pointers.has(e.pointerId))return;
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(pointers.size>=2&&gesture){const p=pair();moveView(p.x,p.y,gesture.scale*p.d/gesture.d,gesture.point);return;}
+ if(pointers.size>=2&&gesture){const p=pair();if(Math.abs(p.d-gesture.d)>4)gesture.zooming=true;moveView(p.x,p.y,gesture.scale*p.d/gesture.d,gesture.point,!!gesture.zooming);return;}
  if(blocked)return;
  if(gesture){moveView(e.clientX,e.clientY,gesture.scale,gesture.point);return;}
  if(drawing)paint(e);
@@ -1237,7 +1268,7 @@ colorPanel.before(colorHome);
 function arrangeLayout(){
  if(mobileLayout.matches){$('mobileColorSlot').appendChild(colorPanel);}
  else{colorHome.after(colorPanel);}
- requestAnimationFrame(()=>drawViewport());
+ requestAnimationFrame(()=>{layoutBoard(true);drawViewport();});
 }
 mobileLayout.addEventListener('change',arrangeLayout);
 arrangeLayout();
