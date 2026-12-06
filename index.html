@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIN 拼豆設計工作室 V2.2</title>
+<title>MIN 拼豆設計工作室 V2.3</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f3ff;color:#27233d;font-family:Arial,"Microsoft JhengHei",sans-serif}
@@ -55,7 +55,7 @@ button{min-height:44px} .stats{gap:6px}
 <body>
 <header>
 <h1>MIN 拼豆設計工作室</h1>
-<p>BEAD DESIGN STUDIO · V2.2 · MARD 221</p>
+<p>BEAD DESIGN STUDIO · V2.3 · MARD 221</p>
 </header>
 
 <main>
@@ -214,8 +214,8 @@ oninput="$('whiteValue').textContent=this.value">
 <small id="sizeInfo"></small>
 
 <label>畫板縮放</label>
-<label id="touchModeLabel"><input type="checkbox" id="touchScroll" onchange="canvas.style.touchAction=this.checked?'pan-x pan-y':'none'"> 滑動畫板模式（勾選時不繪畫）</label>
-<input type="range" id="zoom" min="1" max="60" value="32" oninput="render()">
+<label id="touchModeLabel"><input type="checkbox" id="touchScroll"> 滑動畫板模式（單指移動，不繪畫）</label>
+<small>雙指張開放大、捏合縮小，雙指拖曳移動畫板。</small><input type="range" id="zoom" min="1" max="60" step="1" value="32" oninput="render()">
 
 <small>大型畫板可用下方捲軸移動，放大至每格 16 像素以上即可查看色號。</small>
 <div class="board">
@@ -251,7 +251,7 @@ oninput="$('whiteValue').textContent=this.value">
 </main>
 
 <footer>
-MIN BEAD STUDIO V2.2<br>
+MIN BEAD STUDIO V2.3<br>
 MARD 色彩為螢幕參考值，請以實體色卡為準。<br>
 色卡參考：
 <a href="https://webfem.com/tools/pindou/mard-color-chart/zh-tw/" target="_blank" rel="noopener">MARD 色號表</a>
@@ -702,26 +702,47 @@ lastPoint=[x,y];
 drawViewport();
 }
 
-canvas.addEventListener('pointerdown',e=>{
-if($('touchScroll').checked)return;
-e.preventDefault();
-save();
-drawing=true;
-lastPoint=null;
-canvas.setPointerCapture(e.pointerId);
-paint(e);
-});
-
-canvas.addEventListener('pointermove',e=>{
-if(drawing)paint(e);
-});
-
-function stopDrawing(){
-if(drawing)render();
-drawing=false;
-lastPoint=null;
+const pointers=new Map();
+let gesture=null, blocked=false, strokeBefore=null, historyBefore=null, futureBefore=null;
+function pair(){const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};}
+function anchor(x,y){const r=canvas.getBoundingClientRect();return {x:(x-r.left+viewX)/S,y:(y-r.top+viewY)/S};}
+function moveView(x,y,scale,point){
+ S=Math.max(1,Math.min(60,Math.round(scale))); $('zoom').value=S; S=Number($('zoom').value);
+ $('extent').style.width=W*S+'px'; $('extent').style.height=H*S+'px';
+ const r=board.getBoundingClientRect();
+ board.scrollLeft=point.x*S-(x-r.left-15-board.clientLeft);
+ board.scrollTop=point.y*S-(y-r.top-15-board.clientTop);
+ drawViewport();
 }
-
+canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse'&&e.button!==0)return;
+ e.preventDefault(); canvas.setPointerCapture(e.pointerId);
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size>=2){
+  if(drawing&&strokeBefore){cells=strokeBefore.cells;history=historyBefore;future=futureBefore;}
+  drawing=false;lastPoint=null;strokeBefore=null;blocked=true;
+  const p=pair();gesture={...p,scale:S,point:anchor(p.x,p.y)};render();return;
+ }
+ if(blocked)return;
+ if($('touchScroll').checked){gesture={x:e.clientX,y:e.clientY,scale:S,point:anchor(e.clientX,e.clientY)};return;}
+ historyBefore=history.slice();futureBefore=future.slice();save();strokeBefore=history[history.length-1];
+ drawing=true;lastPoint=null;paint(e);
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!pointers.has(e.pointerId))return;
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size>=2&&gesture){const p=pair();moveView(p.x,p.y,gesture.scale*p.d/gesture.d,gesture.point);return;}
+ if(blocked)return;
+ if(gesture){moveView(e.clientX,e.clientY,gesture.scale,gesture.point);return;}
+ if(drawing)paint(e);
+});
+function stopDrawing(e){
+ if(!pointers.delete(e.pointerId))return;
+ if(pointers.size>=2){const p=pair();gesture={...p,scale:S,point:anchor(p.x,p.y)};return;}
+ if(pointers.size){gesture=null;blocked=true;return;}
+ if(drawing)render();
+ drawing=false;lastPoint=null;gesture=null;blocked=false;strokeBefore=null;historyBefore=null;futureBefore=null;
+}
 canvas.addEventListener('pointerup',stopDrawing);
 canvas.addEventListener('pointercancel',stopDrawing);
 canvas.addEventListener('lostpointercapture',stopDrawing);
