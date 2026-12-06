@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIN 拼豆設計工作室 V2.1</title>
+<title>MIN 拼豆設計工作室 V2.2</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f3ff;color:#27233d;font-family:Arial,"Microsoft JhengHei",sans-serif}
@@ -39,13 +39,23 @@ small{color:#777;line-height:1.6}
 #selectedColor{padding:12px;border-radius:8px;text-align:center;font-weight:bold;border:1px solid #ddd}
 footer{text-align:center;color:#777;font-size:12px;padding:20px}
 footer a{color:#6d28d9}
-@media(max-width:800px){main{grid-template-columns:1fr}}
+@media(max-width:800px), (pointer:coarse){
+main{display:flex;flex-direction:column;gap:0;padding:8px;margin:8px auto}
+main>section{order:-1;min-width:0}
+.panel{padding:12px;margin-bottom:10px}
+header{padding:15px} header h1{font-size:23px}
+.board{max-height:48vh;padding:15px}
+#mobileColorSlot .panel{box-shadow:none;border:1px solid #ddd;margin:12px 0;padding:10px}
+.palette{grid-template-columns:repeat(6,minmax(0,1fr));max-height:160px}
+.swatch{height:42px} input[type=range]{width:100%}
+button{min-height:44px} .stats{gap:6px}
+}
 </style>
 </head>
 <body>
 <header>
 <h1>MIN 拼豆設計工作室</h1>
-<p>BEAD DESIGN STUDIO · V2.1 · MARD 221</p>
+<p>BEAD DESIGN STUDIO · V2.2 · MARD 221</p>
 </header>
 
 <main>
@@ -158,7 +168,7 @@ oninput="$('whiteValue').textContent=this.value">
 <small>英文字母使用固定 3×5 像素字體，保留正常字形，不強制鏡像反字。</small>
 </div>
 
-<div class="panel">
+<div class="panel" id="colorPanel">
 <h3>04｜MARD 色庫</h3>
 
 <div id="selectedColor"></div>
@@ -204,6 +214,7 @@ oninput="$('whiteValue').textContent=this.value">
 <small id="sizeInfo"></small>
 
 <label>畫板縮放</label>
+<label id="touchModeLabel"><input type="checkbox" id="touchScroll" onchange="canvas.style.touchAction=this.checked?'pan-x pan-y':'none'"> 滑動畫板模式（勾選時不繪畫）</label>
 <input type="range" id="zoom" min="1" max="60" value="32" oninput="render()">
 
 <small>大型畫板可用下方捲軸移動，放大至每格 16 像素以上即可查看色號。</small>
@@ -211,6 +222,7 @@ oninput="$('whiteValue').textContent=this.value">
 <div id="extent" style="position:relative"><canvas id="canvas" style="position:sticky;top:0;left:0"></canvas></div>
 </div>
 
+<div id="mobileColorSlot"></div>
 <div class="stats">
 <div class="stat">
 <strong id="total">0</strong>
@@ -239,7 +251,7 @@ oninput="$('whiteValue').textContent=this.value">
 </main>
 
 <footer>
-MIN BEAD STUDIO V2.1<br>
+MIN BEAD STUDIO V2.2<br>
 MARD 色彩為螢幕參考值，請以實體色卡為準。<br>
 色卡參考：
 <a href="https://webfem.com/tools/pindou/mard-color-chart/zh-tw/" target="_blank" rel="noopener">MARD 色號表</a>
@@ -691,6 +703,7 @@ drawViewport();
 }
 
 canvas.addEventListener('pointerdown',e=>{
+if($('touchScroll').checked)return;
 e.preventDefault();
 save();
 drawing=true;
@@ -1195,6 +1208,18 @@ alert('無法載入此拼豆專案');
 event.target.value='';
 }
 
+/* 手機版：移動同一個色庫，保留原有選色及事件 */
+const mobileLayout=window.matchMedia('(max-width:800px), (pointer:coarse)');
+const colorPanel=$('colorPanel');
+const colorHome=document.createComment('desktop palette');
+colorPanel.before(colorHome);
+function arrangeLayout(){
+ if(mobileLayout.matches){$('mobileColorSlot').appendChild(colorPanel);}
+ else{colorHome.after(colorPanel);}
+ requestAnimationFrame(()=>drawViewport());
+}
+mobileLayout.addEventListener('change',arrangeLayout);
+arrangeLayout();
 /* 初始化 */
 
 fillColorSelect('wordColor','D07');
